@@ -1,7 +1,6 @@
 import React from "react";
 import { useRef, useState, useEffect } from "react";
 import { ToastContainer, toast } from "react-toastify";
-import { v4 as uuidv4 } from 'uuid';
 
 
 const Manager = () => {
@@ -11,11 +10,13 @@ const Manager = () => {
   const [form, setform] = useState({ site: "", username: "", password: "" });
   const [passwordarray, setpasswordarray] = useState([]);
 
-  let getpasswords=async () => {
-    let req=await fetch("http://localhost:3000/") 
-    let passwords = await req.json()
-    console.log(passwords)
-    setpasswordarray(passwords);
+  const getpasswords = async () => {
+    const response = await fetch("http://localhost:3000/pass", { credentials: "include" });
+    if (!response.ok) {
+      return;
+    }
+    const passwords = await response.json();
+    setpasswordarray(passwords.map(item => ({ ...item, site: item.Url, id: item._id })));
   }
   
 
@@ -37,66 +38,120 @@ const Manager = () => {
   };
 
   const SavePassword = async () => {
-    if(form.site.length>3 && form.username.length>3 && form.password.length>3){
-    setpasswordarray([...passwordarray, {...form, id:uuidv4()}]);
+    if (form.site.length > 3 && form.username.length > 3 && form.password.length > 3) {
+      try {
+        const method = form.id ? "PUT" : "POST";
+        const url = form.id ? `http://localhost:3000/pass/${form.id}` : "http://localhost:3000/pass";
+        const response = await fetch(url, {
+          method,
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            site: form.site,
+            username: form.username,
+            password: form.password,
+          }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          toast("Error saving password", {
+            position: "top-right",
+            autoClose: 3000,
+            hideProgressBar: false,
+            closeOnClick: true,
+            pauseOnHover: true,
+            draggable: true,
+            progress: undefined,
+            theme: "dark",
+          });
+          return;
+        }
 
-    //if such id exists , delete it:
-    await fetch("http://localhost:3000/",{method:"DELETE", headers:{"content-type":"application/json"},body:JSON.stringify({id:form.id})})
+        const savedPassword = result.password || result;
+        const normalizedPassword = { ...savedPassword, id: savedPassword._id || savedPassword.id };
 
+        if (form.id) {
+          setpasswordarray(passwordarray.map(item => item.id === form.id ? normalizedPassword : item));
+        } else {
+          setpasswordarray([...passwordarray, normalizedPassword]);
+        }
 
-    let res=await fetch("http://localhost:3000/",{method:"POST", headers:{"content-type":"application/json"},body:JSON.stringify({...form, id:uuidv4()})})
-    // localStorage.setItem("passwords", JSON.stringify([...passwordarray, {...form, id:uuidv4()}]));
-    // console.log([...passwordarray, form]);
-    setform({ site: "", username: "", password: "" })
-    toast("Password Saved !", {
-      position: "top-right",
-      autoClose: 3000,
-      hideProgressBar: false,
-      closeOnClick: true,
-      pauseOnHover: true,
-      draggable: true,
-      progress: undefined,
-      theme: "dark",
-    });
-    }
-    else{
+        setform({ site: "", username: "", password: "" });
+        toast("Password Saved !", {
+          position: "top-right",
+          autoClose: 3000,
+          hideProgressBar: false,
+          closeOnClick: true,
+          pauseOnHover: true,
+          draggable: true,
+          progress: undefined,
+          theme: "dark",
+        });
+      } catch {
+        toast("Error: Password Not Saved..!!", {
+          position: "top-right",
+          autoClose: 3000,
+          hideProgressBar: false,
+          closeOnClick: true,
+          pauseOnHover: true,
+          draggable: true,
+          progress: undefined,
+          theme: "dark",
+        });
+      }
+    } else {
       toast("Error: Password Not Saved..!!", {
-      position: "top-right",
-      autoClose: 3000,
-      hideProgressBar: false,
-      closeOnClick: true,
-      pauseOnHover: true,
-      draggable: true,
-      progress: undefined,
-      theme: "dark",
-    });
+        position: "top-right",
+        autoClose: 3000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+        draggable: true,
+        progress: undefined,
+        theme: "dark",
+      });
     }
   };
 
-  const DeletePassword =async (id) => {
-    let c= confirm("Do You Want To Delete Password?")
-    if(c){
-      setpasswordarray(passwordarray.filter(item=>item.id!==id));
-      // localStorage.setItem("passwords", JSON.stringify(passwordarray.filter(item=>item.id!==id)));
-      let res=await fetch("http://localhost:3000/",{method:"DELETE", headers:{"content-type":"application/json"},body:JSON.stringify({id})})
-
-
-      console.log([...passwordarray, form]);
-      toast("Password deleted..!", {
-      position: "top-right",
-      autoClose: 2000,
-      hideProgressBar: false,
-      closeOnClick: true,
-      pauseOnHover: true,
-      draggable: true,
-      progress: undefined,
-      theme: "dark",
-    });
+  const DeletePassword = async (id) => {
+    let c = confirm("Do You Want To Delete Password?");
+    if (c) {
+      const response = await fetch("http://localhost:3000/pass", {
+        method: "DELETE",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (response.ok) {
+        setpasswordarray(passwordarray.filter(item => item.id !== id));
+        toast("Password deleted..!", {
+          position: "top-right",
+          autoClose: 2000,
+          hideProgressBar: false,
+          closeOnClick: true,
+          pauseOnHover: true,
+          draggable: true,
+          progress: undefined,
+          theme: "dark",
+        });
+      } else {
+        toast("Failed to delete password", {
+          position: "top-right",
+          autoClose: 2000,
+          hideProgressBar: false,
+          closeOnClick: true,
+          pauseOnHover: true,
+          draggable: true,
+          progress: undefined,
+          theme: "dark",
+        });
+      }
     }
   };
 
   const EditPassword = (id) => {
-    setform({...passwordarray.filter(i=>i.id===id)[0],id:id})
+    const item = passwordarray.filter(i=>i.id===id)[0];
+    setform({...item, site: item.Url, id:id})
     setpasswordarray(passwordarray.filter(item=>item.id!==id));
   };
 
